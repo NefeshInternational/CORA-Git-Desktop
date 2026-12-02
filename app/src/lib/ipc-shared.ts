@@ -17,6 +17,11 @@ import { DesktopNotificationPermission } from 'desktop-notifications'
 import { NotificationCallback } from 'desktop-notifications'
 import { DesktopAliveEvent } from './stores/alive-store'
 import { CLIAction } from './cli-action'
+import {
+  ICoraOAuthRequest,
+  ICoraOAuthTokenResult,
+  IDiscoveredCoraServer,
+} from './cora-types'
 
 /**
  * Defines the simplex IPC channel names we use from the renderer
@@ -143,4 +148,8 @@ export type RequestResponseChannels = {
   ) => Promise<string | null>
   'get-notifications-permission': () => Promise<DesktopNotificationPermission>
   'request-notifications-permission': () => Promise<boolean>
+  'discover-cora-servers': () => Promise<ReadonlyArray<IDiscoveredCoraServer>>
+  'cora-oauth-sign-in': (
+    req: ICoraOAuthRequest
+  ) => Promise<ICoraOAuthTokenResult>
 }

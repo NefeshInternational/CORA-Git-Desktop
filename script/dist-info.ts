@@ -26,7 +26,7 @@ export function getExecutableName() {
   if (process.platform === 'win32') {
     return `${getWindowsIdentifierName()}${suffix}`
   } else if (process.platform === 'linux') {
-    return 'desktop'
+    return 'cora-git-desktop'
   } else {
     return productName
   }
@@ -95,7 +95,7 @@ export function getWindowsDeltaNugetPackagePath() {
 }
 
 export function getWindowsIdentifierName() {
-  return 'GitHubDesktop'
+  return 'CORAGitDesktop'
 }
 
 export function getBundleSizes() {
@@ -136,12 +136,18 @@ export function getDistArchitecture(): 'arm64' | 'x64' {
 }
 
 export function getUpdatesURL() {
-  // It is also possible to use a `x64/` path, but for now we'll leave the
-  // original URL without architecture in it (which will still work for
-  // compatibility reasons) in case anything goes wrong until we have everything
-  // sorted out.
-  const architecturePath = getDistArchitecture() === 'arm64' ? 'arm64/' : ''
-  return `https://central.github.com/api/deployments/desktop/desktop/${architecturePath}latest?version=${version}&env=${getChannel()}`
+  const baseUrl = (
+    process.env.CORA_UPDATE_SERVER_URL ?? 'https://updates.cora.nefeshinternational.com'
+  ).replace(/\/+$/, '')
+  const platform = `${process.platform}-${getDistArchitecture()}`
+  const rawChannel = getChannel()
+  const channel = rawChannel === 'production' ? 'stable' : rawChannel
+
+  if (process.platform === 'win32') {
+    return `${baseUrl}/api/v1/desktop-updates/cora-git-desktop/${platform}/${channel}`
+  }
+
+  return `${baseUrl}/api/v1/desktop-updates/cora-git-desktop/${platform}/${channel}/${version}`
 }
 
 export function shouldMakeDelta() {

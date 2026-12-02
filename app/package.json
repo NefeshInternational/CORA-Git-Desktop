@@ -1,19 +1,18 @@
 {
-  "name": "desktop",
-  "productName": "GitHub Desktop",
-  "bundleID": "com.github.GitHubClient",
-  "companyName": "GitHub, Inc.",
-  "version": "3.7.1",
+  "name": "cora-git-desktop",
+  "productName": "CORA Git Desktop",
+  "bundleID": "com.nefeshinternational.cora-git-desktop",
+  "companyName": "Nefesh International BV",
+  "version": "1.0.0",
   "main": "./main.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/desktop/desktop.git"
+    "url": "https://github.com/NefeshInternational/CORA-Git-Desktop.git"
   },
-  "description": "Simple collaboration from your desktop",
+  "description": "CORA Git Desktop client for CORA Server (Gitea) with auto-discovery and CORA SSO",
   "author": {
-    "name": "GitHub, Inc.",
-    "email": "opensource+desktop@github.com",
-    "url": "https://desktop.github.com/"
+    "name": "Nefesh International BV",
+    "url": "https://github.com/NefeshInternational/CORA-Git-Desktop"
   },
   "license": "MIT",
   "allowScripts": {

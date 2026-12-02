@@ -223,42 +223,28 @@ class UpdateStore {
     }
   }
 
-  private async getUpdatesUrl(skipGuidCheck: boolean) {
-    let url = null
-
+  private async getUpdatesUrl(_skipGuidCheck: boolean) {
     try {
-      url = new URL(__UPDATES_URL__)
-    } catch (e) {
-      log.error('Error parsing updates url', e)
-      return __UPDATES_URL__
-    }
-
-    if (skipGuidCheck) {
-      // This will effectively disable the staggered releases system and attempt
-      // to retrieve the latest available deployment.
-      url.searchParams.set('skipGuidCheck', '1')
-    }
-
-    // If the app is running under arm64 to x64 translation, we need to tweak the
-    // update URL here to point at the arm64 binary.
-    if (
-      enableUpdateFromEmulatedX64ToARM64() &&
-      (await isRunningUnderARM64Translation()) === true
-    ) {
-      url.pathname = url.pathname.replace(
-        /\/desktop\/desktop\/(x64\/)?latest/,
-        '/desktop/desktop/arm64/latest'
-      )
-
-      // If we want the app to force an auto-update from x64 to arm64 right
-      // after being installed, we need to spoof a really old version to trick
-      // both Central and Squirrel into thinking we need the update.
-      if (this.supportsImmediateUpdateFromEmulatedX64ToARM64()) {
-        url.searchParams.set('version', '0.0.64')
+      const { getSavedCoraServer } = await import('../../lib/cora-discovery')
+      const savedServer = getSavedCoraServer()
+      if (savedServer?.updateServerUrl) {
+        const base = savedServer.updateServerUrl.replace(/\/+$/, '')
+        const platform = `${process.platform}-${process.arch === 'arm64' ? 'arm64' : 'x64'}`
+        const channel = __RELEASE_CHANNEL__ === 'production' ? 'stable' : __RELEASE_CHANNEL__
+        if (__WIN32__) {
+          return `${base}/api/v1/desktop-updates/cora-git-desktop/${platform}/${channel}`
+        }
+        return `${base}/api/v1/desktop-updates/cora-git-desktop/${platform}/${channel}/${getVersion()}`
       }
+    } catch (e) {
+      log.warn('Could not resolve CORA Update Server URL from saved server', e)
     }
 
-    return url.toString()
+    if (!__UPDATES_URL__) {
+      return null
+    }
+
+    return __UPDATES_URL__
   }
 
   /** Quit and install the update. */

@@ -38,9 +38,8 @@ const DefaultTitle = 'Sign in'
 
 const browserSignInInfoContent = (
   <p>
-    Your browser will redirect you back to GitHub Desktop once you've signed in.
-    If your browser asks for your permission to launch GitHub Desktop, please
-    allow it.
+    Your browser will open CORA SSO and redirect you back to CORA Git Desktop
+    once you&apos;ve signed in.
   </p>
 )
 
@@ -148,10 +147,10 @@ export class SignIn extends React.Component<ISignInProps, ISignInState> {
       <DialogContent>
         <Row>
           <TextBox
-            label="Enterprise address"
+            label="Work email or CORA Server URL"
             value={this.state.endpoint}
             onValueChanged={this.onEndpointChanged}
-            placeholder="https://example.ghe.com"
+            placeholder="you@company.com or https://git.company.com"
           />
         </Row>
       </DialogContent>

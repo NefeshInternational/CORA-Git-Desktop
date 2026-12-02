@@ -1078,22 +1078,30 @@ export class API {
     options?: IFetchAllOptions<IAPIRepository>
   ) {
     try {
+      const isGitea = this.endpoint.replace(/\/+$/, '').endsWith('/api/v1')
       const base = 'user/repos'
-      const path = affiliation ? `${base}?affiliation=${affiliation}` : base
+      const path =
+        !isGitea && affiliation ? `${base}?affiliation=${affiliation}` : base
 
       await this.fetchAll<IAPIRepository>(path, {
         ...options,
-        // "But wait, repositories can't have a null owner" you say.
-        // Ordinarily you'd be correct but turns out there's super
-        // rare circumstances where a user has been deleted but the
-        // repository hasn't. Such cases are usually addressed swiftly
-        // but in some cases like GitHub Enterprise instances
-        // they can linger for longer than we'd like so we'll make
-        // sure to exclude any such dangling repository, chances are
-        // they won't be cloneable anyway.
         onPage: page => {
-          callback(page.filter(x => x.owner !== null))
-          options?.onPage?.(page)
+          const normalized = page
+            .filter(x => x.owner !== null)
+            .map(r => {
+              if (!isGitea) {
+                return r
+              }
+              const raw = r as IAPIRepository & { readonly updated_at?: string }
+              return {
+                ...r,
+                pushed_at: r.pushed_at ?? raw.updated_at ?? '',
+                archived: r.archived ?? false,
+                has_issues: r.has_issues ?? true,
+              }
+            })
+          callback(normalized)
+          options?.onPage?.(normalized)
         },
       })
     } catch (error) {
@@ -1108,8 +1116,14 @@ export class API {
   public async fetchAccount(): Promise<IAPIFullIdentity> {
     try {
       const response = await this.ghRequest('GET', 'user')
-      const result = await parsedResponse<IAPIFullIdentity>(response)
-      return result
+      const result = await parsedResponse<
+        IAPIFullIdentity & { readonly full_name?: string }
+      >(response)
+      return {
+        ...result,
+        name: result.name || result.full_name || result.login,
+        type: result.type || 'User',
+      }
     } catch (e) {
       log.warn(`fetchAccount: failed with endpoint ${this.endpoint}`, e)
       throw e
@@ -1132,14 +1146,20 @@ export class API {
   /** Fetch all the orgs to which the user belongs. */
   public async fetchOrgs(): Promise<ReadonlyArray<IAPIOrganization>> {
     try {
-      return await this.fetchAll<IAPIOrganization>('user/orgs')
+      const orgs = await this.fetchAll<
+        IAPIOrganization & { readonly username?: string }
+      >('user/orgs')
+      return orgs.map(org => ({
+        ...org,
+        login: org.login || org.username || '',
+      }))
     } catch (e) {
       log.warn(`fetchOrgs: failed with endpoint ${this.endpoint}`, e)
       return []
     }
   }
 
-  /** Create a new GitHub repository with the given properties. */
+  /** Create a new repository with the given properties. */
   public async createRepository(
     org: IAPIOrganization | null,
     name: string,
@@ -1156,7 +1176,15 @@ export class API {
         },
       })
 
-      return await parsedResponse<IAPIFullRepository>(response)
+      const repo = await parsedResponse<
+        IAPIFullRepository & { readonly updated_at?: string }
+      >(response)
+      return {
+        ...repo,
+        pushed_at: repo.pushed_at ?? repo.updated_at ?? '',
+        archived: repo.archived ?? false,
+        has_issues: repo.has_issues ?? true,
+      }
     } catch (e) {
       if (e instanceof APIError) {
         if (org !== null) {
@@ -2389,9 +2417,13 @@ export function getHTMLURL(endpoint: string): string {
  * http://github.mycompany.com -> https://github.mycompany.com/api/v3
  */
 export function getEnterpriseAPIURL(endpoint: string): string {
-  const { host } = new window.URL(endpoint)
+  const parsed = new window.URL(endpoint)
 
-  return isGHE(endpoint) ? `https://api.${host}/` : `https://${host}/api/v3`
+  if (isGHE(endpoint)) {
+    return `https://api.${parsed.host}/`
+  }
+
+  return `${parsed.origin}/api/v1`
 }
 
 export const getAPIEndpoint = (endpoint: string) =>

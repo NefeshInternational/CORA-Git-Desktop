@@ -7,14 +7,13 @@ import * as octicons from '../octicons/octicons.generated'
 import { Button } from '../lib/button'
 import { Loading } from '../lib/loading'
 import { BrowserRedirectMessage } from '../lib/authentication-form'
-import { SamplesURL } from '../../lib/stats'
+import {
+  discoverCoraServersOnLan,
+  getSavedCoraServer,
+} from '../../lib/cora-discovery'
+import { IDiscoveredCoraServer } from '../../lib/cora-types'
 
-/**
- * The URL to the sign-up page on GitHub.com. Used in conjunction
- * with account actions in the app where the user might want to
- * consider signing up.
- */
-export const CreateAccountURL = 'https://github.com/join?source=github-desktop'
+export const CreateAccountURL = ''
 
 interface IStartProps {
   readonly advance: (step: WelcomeStep) => void
@@ -22,62 +21,131 @@ interface IStartProps {
   readonly loadingBrowserAuth: boolean
 }
 
-/** The first step of the Welcome flow. */
-export class Start extends React.Component<IStartProps, {}> {
+interface IStartState {
+  readonly scanningLan: boolean
+  readonly discoveredServers: ReadonlyArray<IDiscoveredCoraServer>
+  readonly discoveryError: string | null
+}
+
+/** The first step of the CORA Git Desktop Welcome flow. */
+export class Start extends React.Component<IStartProps, IStartState> {
+  private isMountedFlag = false
+
+  public constructor(props: IStartProps) {
+    super(props)
+    const saved = getSavedCoraServer()
+    this.state = {
+      scanningLan: true,
+      discoveredServers: saved
+        ? [
+            {
+              name: saved.name,
+              host: new URL(saved.giteaUrl).hostname,
+              port: Number(new URL(saved.giteaUrl).port) || 443,
+              giteaUrl: saved.giteaUrl,
+              discoveryPath: '/.well-known/cora',
+              version: saved.version,
+              oauthClientId: saved.oauthClientId,
+            },
+          ]
+        : [],
+      discoveryError: null,
+    }
+  }
+
+  public componentDidMount() {
+    this.isMountedFlag = true
+    void this.scanForServers()
+  }
+
+  public componentWillUnmount() {
+    this.isMountedFlag = false
+  }
+
+  private scanForServers = async () => {
+    this.setState({ scanningLan: true, discoveryError: null })
+    const lanServers = await discoverCoraServersOnLan()
+    if (!this.isMountedFlag) {
+      return
+    }
+
+    const byUrl = new Map<string, IDiscoveredCoraServer>()
+    for (const s of this.state.discoveredServers) {
+      if (s.giteaUrl) {
+        byUrl.set(s.giteaUrl, s)
+      }
+    }
+    for (const s of lanServers) {
+      if (s.giteaUrl) {
+        byUrl.set(s.giteaUrl, s)
+      }
+    }
+
+    this.setState({
+      scanningLan: false,
+      discoveredServers: Array.from(byUrl.values()),
+    })
+  }
+
   public render() {
+    const { discoveredServers, scanningLan, discoveryError } = this.state
+
     return (
       <section
         id="start"
-        aria-label="Welcome to GitHub Desktop"
+        aria-label="Welcome to CORA Git Desktop"
         aria-describedby="start-description"
       >
         <div className="start-content">
           <h1 className="welcome-title">
-            Welcome to <span>GitHub Desktop</span>
+            Welcome to <span>CORA Git Desktop</span>
           </h1>
           {!this.props.loadingBrowserAuth ? (
-            <>
-              <p id="start-description" className="welcome-text">
-                GitHub Desktop is a seamless way to contribute to projects on
-                GitHub and GitHub Enterprise. Sign in below to get started with
-                your existing projects.
-              </p>
-            </>
+            <p id="start-description" className="welcome-text">
+              Connect to your organization&apos;s CORA Server and sign in with
+              CORA SSO to clone, commit, push, and pull repositories.
+            </p>
           ) : (
             <p>{BrowserRedirectMessage}</p>
           )}
 
+          {scanningLan && discoveredServers.length === 0 && (
+            <p className="welcome-text">
+              <Loading /> Searching your local network for a CORA Server…
+            </p>
+          )}
+
+          {discoveryError && <p className="welcome-text">{discoveryError}</p>}
+
           <div className="welcome-main-buttons">
-            <Button
-              type="submit"
-              className="button-with-icon"
-              disabled={this.props.loadingBrowserAuth}
-              onClick={this.signInWithBrowser}
-              autoFocus={true}
-              role="link"
-            >
-              {this.props.loadingBrowserAuth && <Loading />}
-              Sign in to GitHub.com
-              <Octicon symbol={octicons.linkExternal} />
-            </Button>
+            {discoveredServers.map(server => (
+              <Button
+                key={server.giteaUrl || server.name}
+                type="submit"
+                className="button-with-icon"
+                disabled={this.props.loadingBrowserAuth}
+                onClick={() => this.connectToDiscoveredServer(server)}
+              >
+                {this.props.loadingBrowserAuth && <Loading />}
+                Sign in to {server.name}
+                <Octicon symbol={octicons.linkExternal} />
+              </Button>
+            ))}
+
             {this.props.loadingBrowserAuth ? (
               <Button onClick={this.cancelBrowserAuth}>Cancel</Button>
             ) : (
-              <Button onClick={this.signInToEnterprise}>
-                Sign in to GitHub Enterprise
+              <Button
+                type={discoveredServers.length === 0 ? 'submit' : 'button'}
+                onClick={this.signInWithEmailOrUrl}
+                autoFocus={discoveredServers.length === 0}
+              >
+                Connect with email or server URL
               </Button>
             )}
           </div>
+
           <div className="skip-action-container">
-            <p className="welcome-text">
-              New to GitHub?{' '}
-              <LinkButton
-                uri={CreateAccountURL}
-                className="create-account-link"
-              >
-                Create your free account.
-              </LinkButton>
-            </p>
             <LinkButton className="skip-button" onClick={this.skip}>
               Skip this step
             </LinkButton>
@@ -86,41 +154,26 @@ export class Start extends React.Component<IStartProps, {}> {
 
         <div className="start-footer">
           <p>
-            By creating an account, you agree to the{' '}
-            <LinkButton uri={'https://github.com/site/terms'}>
-              Terms of Service
-            </LinkButton>
-            . For more information about GitHub's privacy practices, see the{' '}
-            <LinkButton uri={'https://github.com/site/privacy'}>
-              GitHub Privacy Statement.
-            </LinkButton>
-          </p>
-          <p>
-            GitHub Desktop sends usage metrics to improve the product and inform
-            feature decisions.{' '}
-            <LinkButton uri={SamplesURL}>
-              Learn more about user metrics.
-            </LinkButton>
+            CORA Git Desktop does not send telemetry or usage metrics to third
+            parties.
           </p>
         </div>
       </section>
     )
   }
 
-  private signInWithBrowser = (event?: React.MouseEvent<HTMLButtonElement>) => {
-    if (event) {
-      event.preventDefault()
-    }
-
-    this.props.advance(WelcomeStep.SignInToDotComWithBrowser)
-    this.props.dispatcher.requestBrowserAuthenticationToDotcom()
+  private connectToDiscoveredServer = async (server: IDiscoveredCoraServer) => {
+    const target = server.giteaUrl || `http://${server.host}:${server.port}`
+    this.props.advance(WelcomeStep.SignInToEnterprise)
+    this.props.dispatcher.beginEnterpriseSignIn()
+    await this.props.dispatcher.setSignInEndpoint(target)
   }
 
   private cancelBrowserAuth = () => {
     this.props.advance(WelcomeStep.Start)
   }
 
-  private signInToEnterprise = () => {
+  private signInWithEmailOrUrl = () => {
     this.props.advance(WelcomeStep.SignInToEnterprise)
   }
 
