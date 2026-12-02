@@ -33,6 +33,8 @@ import {
 } from '../lib/source-map-support'
 import { now } from './now'
 import { showUncaughtException } from './show-uncaught-exception'
+import { discoverCoraServersViaMdns } from './cora-mdns-discovery'
+import { performCoraOAuthSignIn } from './cora-oauth'
 import { buildContextMenu } from './menu/build-context-menu'
 import { OrderedWebRequest } from './ordered-webrequest'
 import { installAuthenticatedImageFilter } from './authenticated-image-filter'
@@ -105,17 +107,9 @@ function getExtraErrorContext(): Record<string, string> {
 /** Extra argument for the protocol launcher on Windows */
 const protocolLauncherArg = '--protocol-launcher'
 
-const possibleProtocols = new Set(['x-github-client'])
+const possibleProtocols = new Set(['cora-git-desktop'])
 if (__DEV_SECRETS__) {
-  possibleProtocols.add('x-github-desktop-dev-auth')
-} else {
-  possibleProtocols.add('x-github-desktop-auth')
-}
-// Also support Desktop Classic's protocols.
-if (__DARWIN__) {
-  possibleProtocols.add('github-mac')
-} else if (__WIN32__) {
-  possibleProtocols.add('github-windows')
+  possibleProtocols.add('cora-git-desktop-dev')
 }
 
 // On Windows, in order to get notifications properly working for dev builds,
@@ -544,6 +538,14 @@ app.on('ready', () => {
 
   ipcMain.handle('check-for-updates', async (_, url) =>
     mainWindow?.checkForUpdates(url)
+  )
+
+  ipcMain.handle('discover-cora-servers', async () =>
+    discoverCoraServersViaMdns()
+  )
+
+  ipcMain.handle('cora-oauth-sign-in', async (_, req) =>
+    performCoraOAuthSignIn(req)
   )
 
   ipcMain.on('quit-and-install-updates', () =>

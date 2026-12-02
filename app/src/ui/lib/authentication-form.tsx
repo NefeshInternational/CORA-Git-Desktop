@@ -4,9 +4,9 @@ import * as octicons from '../octicons/octicons.generated'
 import { Form } from './form'
 import { Button } from './button'
 
-/** Text to let the user know their browser will send them back to GH Desktop */
+/** Text to let the user know their browser will send them back to CORA Git Desktop */
 export const BrowserRedirectMessage =
-  "Your browser will redirect you back to GitHub Desktop once you've signed in. If your browser asks for your permission to launch GitHub Desktop please allow it to."
+  "Your browser will open CORA SSO and redirect you back to CORA Git Desktop once you've signed in."
 
 interface IAuthenticationFormProps {
   /**

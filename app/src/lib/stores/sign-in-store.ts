@@ -1,16 +1,10 @@
 import { Disposable } from 'event-kit'
 import { Account } from '../../models/account'
 import { fatalError } from '../fatal-error'
-import {
-  validateURL,
-  InvalidURLErrorName,
-  InvalidProtocolErrorName,
-} from '../../ui/lib/enterprise-validate-url'
 
 import {
   fetchUser,
   getDotComAPIEndpoint,
-  getEnterpriseAPIURL,
   getOAuthAuthorizationURL,
   getHTMLURL,
 } from '../../lib/api'
@@ -23,6 +17,14 @@ import { AccountsStore } from './accounts-store'
 import { isGHES } from '../endpoint-capabilities'
 import { exchangeOAuthToken } from '../oauth-token'
 import { shouldRequestShortLivedTokens } from '../short-lived-token-rollout'
+import {
+  discoverCoraServerByEmailOrUrl,
+  getSavedCoraServer,
+  isCoraGiteaEndpoint,
+  saveCoraServer,
+} from '../cora-discovery'
+import { ICoraServerConfig } from '../cora-types'
+import { performCoraOAuthSignIn } from '../../ui/main-process-proxy'
 
 /**
  * An enumeration of the possible steps that the sign in
@@ -106,6 +108,9 @@ export interface IAuthenticationState extends ISignInState {
 
   /** Whether Git supplied this unfamiliar Enterprise Server endpoint. */
   readonly isUnrecognizedEnterpriseServer?: boolean
+
+  /** Resolved CORA Server discovery config when signing in via CORA SSO. */
+  readonly coraServer?: ICoraServerConfig
 
   readonly resultCallback: (result: SignInResult) => void
 
@@ -263,8 +268,83 @@ export class SignInStore extends TypedBaseStore<SignInState | null> {
       )
     }
 
-    const authenticatingState = { ...currentState, loading: true }
+    const authenticatingState = { ...currentState, loading: true, error: null }
     this.setState(authenticatingState)
+
+    const coraServer =
+      currentState.coraServer ??
+      (isCoraGiteaEndpoint(currentState.endpoint)
+        ? getSavedCoraServer()
+        : null)
+
+    if (coraServer !== null) {
+      try {
+        const tokenResult = await performCoraOAuthSignIn({
+          giteaUrl: coraServer.giteaUrl,
+          clientId: coraServer.oauthClientId,
+          redirectUriPath: coraServer.oauthRedirectUriPath,
+        })
+
+        if (this.state !== authenticatingState) {
+          return
+        }
+
+        const account = await fetchUser(
+          coraServer.apiEndpoint,
+          tokenResult.accessToken,
+          true
+        )
+
+        if (this.state !== authenticatingState) {
+          return
+        }
+
+        if (
+          currentState.expectedLogin !== undefined &&
+          account.login.toLowerCase() !==
+            currentState.expectedLogin.toLowerCase()
+        ) {
+          throw new Error(
+            `Please sign in as ${currentState.expectedLogin} on ${
+              new URL(coraServer.giteaUrl).host
+            }. The browser signed in to a different account.`
+          )
+        }
+
+        const stored = await this.accountStore.addAccount(account, {
+          accessToken: tokenResult.accessToken,
+          refreshToken: tokenResult.refreshToken,
+        })
+        if (stored === null) {
+          throw new Error(
+            'Unable to save your CORA Git credentials. Please try signing in again.'
+          )
+        }
+
+        saveCoraServer(coraServer)
+
+        const successState: ISuccessState = {
+          kind: SignInStep.Success,
+          resultCallback: currentState.resultCallback,
+        }
+        this.state = successState
+        this.emitAuthenticate(stored)
+        if (this.state === successState) {
+          this.emitUpdate(successState)
+        }
+        currentState.resultCallback({ kind: 'success', account: stored })
+      } catch (e) {
+        if (this.state === authenticatingState) {
+          log.warn('[SignInStore] CORA SSO OAuth flow failed', e)
+          this.setState({
+            ...currentState,
+            error: e instanceof Error ? e : new Error(String(e)),
+            loading: false,
+          })
+        }
+      }
+      return
+    }
 
     const shortLived = await shouldRequestShortLivedTokens(
       currentState.endpoint
@@ -465,50 +545,29 @@ export class SignInStore extends TypedBaseStore<SignInState | null> {
       )
     }
 
-    /**
-     * If the user enters a github.com url in the GitHub Enterprise sign-in
-     * flow we'll redirect them to the GitHub.com sign-in flow.
-     */
-    if (/^(?:https:\/\/)?(?:api\.)?github\.com($|\/)/.test(url)) {
-      this.beginDotComSignIn(currentState.resultCallback)
-      return
-    }
+    this.setState({ ...currentState, loading: true, error: null })
 
-    this.setState({ ...currentState, loading: true })
-
-    let validUrl: string
     try {
-      validUrl = validateURL(url)
+      const coraServer = await discoverCoraServerByEmailOrUrl(url)
+      saveCoraServer(coraServer)
+
+      const existingAccount = this.accounts.find(
+        x => x.endpoint.toLowerCase() === coraServer.apiEndpoint.toLowerCase()
+      )
+
+      this.setState({
+        kind: SignInStep.Authentication,
+        endpoint: coraServer.apiEndpoint,
+        coraServer,
+        isUnrecognizedEnterpriseServer:
+          isEndpointFromGit && !existingAccount && isGHES(coraServer.apiEndpoint),
+        error: null,
+        loading: false,
+        resultCallback: currentState.resultCallback,
+      })
     } catch (e) {
-      let error = e
-      if (e.name === InvalidURLErrorName) {
-        error = new Error(
-          `The GitHub Enterprise instance address doesn't appear to be a valid URL. We're expecting something like https://example.ghe.com.`
-        )
-      } else if (e.name === InvalidProtocolErrorName) {
-        error = new Error(
-          'Unsupported protocol. Only https is supported when authenticating with GitHub Enterprise instances.'
-        )
-      }
-
+      const error = e instanceof Error ? e : new Error(String(e))
       this.setState({ ...currentState, loading: false, error })
-      return
     }
-
-    const endpoint = getEnterpriseAPIURL(validUrl)
-
-    const existingAccount = this.accounts.find(
-      x => x.endpoint.toLowerCase() === endpoint.toLowerCase()
-    )
-
-    this.setState({
-      kind: SignInStep.Authentication,
-      endpoint,
-      isUnrecognizedEnterpriseServer:
-        isEndpointFromGit && !existingAccount && isGHES(endpoint),
-      error: null,
-      loading: false,
-      resultCallback: currentState.resultCallback,
-    })
   }
 }

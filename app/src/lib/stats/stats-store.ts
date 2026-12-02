@@ -796,66 +796,23 @@ export class StatsStore implements IStatsStore {
     return this.increment(measures[event.kind])
   }
 
-  /** Report any stats which are eligible for reporting. */
+  /** Report any stats which are eligible for reporting (disabled in CORA Git Desktop). */
   public async reportStats(
-    accounts: ReadonlyArray<Account>,
-    repositories: ReadonlyArray<Repository>
+    _accounts: ReadonlyArray<Account>,
+    _repositories: ReadonlyArray<Repository>
   ) {
-    if (this.optOut) {
-      return
-    }
-
-    // Never report stats while in dev or test. They could be pretty crazy.
-    if (__DEV__ || process.env.TEST_ENV) {
-      return
-    }
-
-    // don't report until the user has had a chance to view and opt-in for
-    // sharing their stats with us
-    if (!hasShownWelcomeFlow()) {
-      return
-    }
-
-    if (!this.shouldReportDailyStats()) {
-      return
-    }
-
-    const now = Date.now()
-
-    if (await this.sendStats(accounts, repositories)) {
-      await this.clearDailyStats()
-      setNumber(LastDailyStatsReportKey, now)
-    }
+    return
   }
 
   /**
-   * Send the current stats immediately without clearing them or updating the
-   * daily reporting schedule.
+   * Send the current stats immediately (disabled in CORA Git Desktop;
+   * no telemetry is sent to GitHub).
    */
   public async sendStats(
-    accounts: ReadonlyArray<Account>,
-    repositories: ReadonlyArray<Repository>
+    _accounts: ReadonlyArray<Account>,
+    _repositories: ReadonlyArray<Repository>
   ): Promise<boolean> {
-    if (this.optOut) {
-      return false
-    }
-
-    const payload = await this.getDailyStats(accounts, repositories)
-
-    try {
-      const response = await this.post(payload)
-      if (!response.ok) {
-        throw new Error(
-          `Unexpected status: ${response.statusText} (${response.status})`
-        )
-      }
-
-      log.info('Stats reported.')
-      return true
-    } catch (e) {
-      log.error('Error reporting stats:', e)
-      return false
-    }
+    return false
   }
 
   /** Record the given launch stats. */

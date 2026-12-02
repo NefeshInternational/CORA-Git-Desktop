@@ -234,6 +234,12 @@ export const setWindowZoomFactor = sendProxy('set-window-zoom-factor', 1)
 /** Tell the main process to check for app updates */
 export const checkForUpdates = invokeProxy('check-for-updates', 1)
 
+/** Browse LAN via mDNS (`_cora-git._tcp`) for CORA Servers */
+export const discoverCoraServers = invokeProxy('discover-cora-servers', 0)
+
+/** Run RFC 8252 loopback OAuth2 + PKCE sign-in against a CORA Git (Gitea) server */
+export const performCoraOAuthSignIn = invokeProxy('cora-oauth-sign-in', 1)
+
 /** Tell the main process to quit the app and install updates */
 export const quitAndInstallUpdate = sendProxy('quit-and-install-updates', 0)
 

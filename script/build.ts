@@ -193,10 +193,7 @@ async function packageApp() {
 
   const iconPath = getIconDirectory()
   const assetsCarPath = join(iconPath, 'Assets.car')
-  assert(
-    existsSync(assetsCarPath),
-    `Unable to find Assets.car at ${assetsCarPath}`
-  )
+  const extraResource = existsSync(assetsCarPath) ? [assetsCarPath] : []
 
   return packager({
     name: getExecutableName(),
@@ -210,7 +207,7 @@ async function packageApp() {
       iconPath,
       process.platform === 'darwin' ? 'icon-logo-legacy.icns' : 'icon-logo'
     ),
-    extraResource: [assetsCarPath],
+    extraResource,
     dir: outRoot,
     overwrite: true,
     tmpdir: false,
@@ -246,11 +243,7 @@ async function packageApp() {
       {
         name: getBundleID(),
         schemes: [
-          !isDevelopmentBuild
-            ? 'x-github-desktop-auth'
-            : 'x-github-desktop-dev-auth',
-          'x-github-client',
-          'github-mac',
+          !isDevelopmentBuild ? 'cora-git-desktop' : 'cora-git-desktop-dev',
         ],
       },
     ],
